@@ -113,14 +113,11 @@ export const FlujoCajaView: React.FC = () => {
     });
   }, []);
 
-  // 1. Cálculos de Capital de Proyectos (Hoy, Si todo estuviera cobrado hoy, y Proyección hasta el mes elegido)
+  // 1. Cálculos de Capital de Proyectos (Hoy y Proyección hasta el mes elegido)
   const {
     capitalActualProyectosUSD,
     totalCobradoProyectosUSD,
     totalPagadoProyectosUSD,
-    capitalSiTodoCobradoHoyUSD,
-    totalContratadoProyectosUSD,
-    totalComprometidoCxpUSD,
     mesesProyectados,
     movimientosProyectados
   } = useMemo(() => {
@@ -132,11 +129,7 @@ export const FlujoCajaView: React.FC = () => {
       .filter((c) => c.estatus === 'Pagado')
       .reduce((acc, c) => acc + c.montoUSD, 0);
 
-    const totalContratado = cuotasCXC.reduce((acc, c) => acc + c.montoUSD, 0);
-    const totalComprometido = compromisosCXP.reduce((acc, c) => acc + c.montoUSD, 0);
-
     const capitalBase = Number((cobradoReal - pagadoReal).toFixed(2));
-    const capitalSiTodoCobrado = Number((totalContratado - totalComprometido).toFixed(2));
 
     // Generar los meses consecutivos a partir del mes actual según el horizonte elegido (1 a 4 meses)
     const hoy = new Date();
@@ -249,9 +242,6 @@ export const FlujoCajaView: React.FC = () => {
       capitalActualProyectosUSD: capitalBase,
       totalCobradoProyectosUSD: cobradoReal,
       totalPagadoProyectosUSD: pagadoReal,
-      capitalSiTodoCobradoHoyUSD: capitalSiTodoCobrado,
-      totalContratadoProyectosUSD: totalContratado,
-      totalComprometidoCxpUSD: totalComprometido,
       mesesProyectados: mesesCalculados,
       movimientosProyectados: listaMovimientos
     };
@@ -360,25 +350,25 @@ export const FlujoCajaView: React.FC = () => {
         <strong>proyectos activos de Odoo</strong> (cobros CXC menos compromisos CXP), sin incluir reservas o saldos bancarios generales de la empresa.
       </div>
 
-      {/* 3 Tarjetas de Capital súper claras: Hoy, Si todo estuviera cobrado hoy, y Total en el mes elegido */}
+      {/* 2 Tarjetas de Capital súper claras: Hoy -> Total en el mes elegido */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
           gap: '20px',
           marginBottom: '24px'
         }}
       >
         {/* 1. Lo que se tiene el día de hoy */}
         <Card style={{ borderLeft: '5px solid #0284c7', marginBottom: 0 }}>
-          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0369a1', textTransform: 'uppercase' }}>
+          <div style={{ fontSize: '0.90rem', fontWeight: 800, color: '#0369a1', textTransform: 'uppercase' }}>
             Lo que se tiene el día de hoy
           </div>
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
               fontWeight: 800,
-              fontSize: '1.78rem',
+              fontSize: '1.85rem',
               color: '#0f172a',
               marginTop: '8px',
               whiteSpace: 'nowrap'
@@ -389,7 +379,7 @@ export const FlujoCajaView: React.FC = () => {
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
-              fontSize: '1.10rem',
+              fontSize: '1.12rem',
               color: '#475569',
               fontWeight: 700,
               marginTop: '4px'
@@ -417,64 +407,16 @@ export const FlujoCajaView: React.FC = () => {
           </div>
         </Card>
 
-        {/* 2. Lo que se tendría si todos los proyectos estuvieran cobrados hoy */}
-        <Card style={{ borderLeft: '5px solid #059669', marginBottom: 0 }}>
-          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#047857', textTransform: 'uppercase' }}>
-            Si todo estuviera cobrado hoy
-          </div>
-          <div
-            style={{
-              fontFamily: "'JetBrains Mono', monospace",
-              fontWeight: 800,
-              fontSize: '1.78rem',
-              color: capitalSiTodoCobradoHoyUSD >= 0 ? '#059669' : '#dc2626',
-              marginTop: '8px',
-              whiteSpace: 'nowrap'
-            }}
-          >
-            {fmtMonto(capitalSiTodoCobradoHoyUSD, 'VES')}
-          </div>
-          <div
-            style={{
-              fontFamily: "'JetBrains Mono', monospace",
-              fontSize: '1.10rem',
-              color: '#475569',
-              fontWeight: 700,
-              marginTop: '4px'
-            }}
-          >
-            Ref. {fmtMonto(capitalSiTodoCobradoHoyUSD, 'USD')}
-          </div>
-          <div
-            style={{
-              marginTop: '12px',
-              paddingTop: '10px',
-              borderTop: '1px solid #f1f5f9',
-              fontSize: '0.96rem',
-              fontFamily: "'JetBrains Mono', monospace",
-              fontWeight: 600,
-              color: '#475569',
-              display: 'flex',
-              justifyContent: 'space-between',
-              gap: '8px',
-              flexWrap: 'wrap'
-            }}
-          >
-            <span>Proyectos: {fmtMonto(totalContratadoProyectosUSD, 'USD')}</span>
-            <span>CXP Total: {fmtMonto(totalComprometidoCxpUSD, 'USD')}</span>
-          </div>
-        </Card>
-
-        {/* 3. Cantidad total que tendrá en el mes elegido */}
+        {/* 2. Cantidad total que tendrá en el mes elegido */}
         <Card style={{ borderLeft: '5px solid #1d4ed8', marginBottom: 0 }}>
-          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase' }}>
+          <div style={{ fontSize: '0.90rem', fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase' }}>
             Total que tendrás en {mesFinalSeleccionado?.mesLabel || 'el mes elegido'}
           </div>
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
               fontWeight: 800,
-              fontSize: '1.78rem',
+              fontSize: '1.85rem',
               color: capitalFinalHorizonteUSD >= 0 ? '#1d4ed8' : '#dc2626',
               marginTop: '8px',
               whiteSpace: 'nowrap'
@@ -485,7 +427,7 @@ export const FlujoCajaView: React.FC = () => {
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
-              fontSize: '1.10rem',
+              fontSize: '1.12rem',
               color: '#475569',
               fontWeight: 700,
               marginTop: '4px'
@@ -498,7 +440,7 @@ export const FlujoCajaView: React.FC = () => {
               marginTop: '12px',
               paddingTop: '10px',
               borderTop: '1px solid #f1f5f9',
-              fontSize: '0.92rem',
+              fontSize: '0.96rem',
               color: '#1e3a8a',
               fontWeight: 600
             }}

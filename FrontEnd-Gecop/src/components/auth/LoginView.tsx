@@ -96,7 +96,7 @@ export const LoginView: React.FC = () => {
                   marginTop: '3px'
                 }}
               >
-                Portal de Gestión de Cobros y Pagos
+                Portal de Gestión de Cobros y Pagos por Proyecto.
               </span>
             </div>
           </div>
@@ -135,7 +135,7 @@ export const LoginView: React.FC = () => {
               margin: '0 0 24px 0'
             }}
           >
-            Asegura el control total de los ingresos y egresos.
+            Asegura el control total de los ingresos y egresos de proyectos.
           </h1>
 
           {/* Subtítulo / Párrafo explicativo institucional */}

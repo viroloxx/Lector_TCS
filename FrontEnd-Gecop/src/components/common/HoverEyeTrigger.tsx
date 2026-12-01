@@ -11,7 +11,7 @@ export const HoverEyeTrigger: React.FC<HoverEyeTriggerProps> = ({
   active,
   onHoverChange,
   label = 'Ver montos',
-  mode = 'hover'
+  mode = 'click'
 }) => {
   const esClick = mode === 'click';
 
