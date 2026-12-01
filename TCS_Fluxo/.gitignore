@@ -1,0 +1,4 @@
+.codegraph/
+.projectmem/
+dist/
+node_modules/
