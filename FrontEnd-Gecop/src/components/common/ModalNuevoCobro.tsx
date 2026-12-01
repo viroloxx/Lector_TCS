@@ -18,7 +18,7 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
   cuotaInicialId,
   onCobroExitoso
 }) => {
-  const { cuotasCXC, proyectos, tasaBCV, marcarCuotaCobrada } = useData();
+  const { cuotasCXC, proyectos, tasaBCV, tasaEuroBCV, marcarCuotaCobrada } = useData();
   const [cuotaSeleccionadaId, setCuotaSeleccionadaId] = useState<string>('');
 
   // Estado para sección opcional de pago mayor al porcentaje establecido, monto exacto o liquidación total
@@ -26,6 +26,10 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
   const [modoCobro, setModoCobro] = useState<ModoCobroProyecto>('cuota_normal');
   const [porcentajeDeseado, setPorcentajeDeseado] = useState<number>(50);
   const [montoAdicionalInput, setMontoAdicionalInput] = useState<string>('');
+
+  // Estado para tasa de cambio manual del cobro (Bs. con máximo 2 decimales + divisa $ o €)
+  const [tasaCobroInput, setTasaCobroInput] = useState<string>(tasaBCV.toFixed(2));
+  const [monedaTasaCobro, setMonedaTasaCobro] = useState<'USD' | 'EUR'>('USD');
 
   // Obtener fecha actual en formato local YYYY-MM-DD
   const getFechaHoy = (): string => {
@@ -41,16 +45,14 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
   const [bancoDestino, setBancoDestino] = useState<string>(BANCOS_VENEZOLANOS[0].etiquetaCta);
   const [referencia, setReferencia] = useState<string>('');
 
-  // Determina si una cuota es la única habilitada en turno dentro de su proyecto
+  // Validación estricta: solo habilita la 1ra cuota o pago al contado (cuotas 2+ se revisan por otro flujo)
   const esCuotaHabilitada = (cuotaId: string): boolean => {
     const cuota = cuotasCXC.find((c) => c.id === cuotaId);
     if (!cuota || cuota.estatus === 'Cobrado') return false;
-    return !cuotasCXC.some(
-      (c) =>
-        c.proyectoId === cuota.proyectoId &&
-        c.numeroCuota < cuota.numeroCuota &&
-        c.estatus !== 'Cobrado'
-    );
+    const prj = proyectos.find((p) => p.id === cuota.proyectoId);
+    const esPrimeraOContado =
+      cuota.numeroCuota === 1 || cuota.totalCuotas === 1 || prj?.modalidadPago === 'Al Contado';
+    return esPrimeraOContado;
   };
 
   // Sincronizar cuota preseleccionada y reiniciar opciones al abrir el modal
@@ -65,10 +67,21 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
       setUsarPagoPersonalizado(false);
       setModoCobro('cuota_normal');
       setMontoAdicionalInput('');
+      setTasaCobroInput(tasaBCV.toFixed(2));
+      setMonedaTasaCobro('USD');
       setFechaCobro(fechaHoy);
       setReferencia('');
     }
-  }, [isOpen, cuotaInicialId, cuotasCXC, fechaHoy]);
+  }, [isOpen, cuotaInicialId, cuotasCXC, fechaHoy, tasaBCV]);
+
+  const tasaAplicadaNumerica = useMemo(() => {
+    const parsed = parseFloat(tasaCobroInput.replace(',', '.'));
+    if (isNaN(parsed) || parsed <= 0) return 0;
+    return Number(parsed.toFixed(2));
+  }, [tasaCobroInput]);
+
+  const tasaEfectivaModal = tasaAplicadaNumerica > 0 ? tasaAplicadaNumerica : tasaBCV;
+  const simboloDivisaTasa = monedaTasaCobro === 'EUR' ? '€' : '$';
 
   const cuotaSeleccionada = cuotasCXC.find((c) => c.id === cuotaSeleccionadaId);
   const proyectoSeleccionado = proyectos.find((p) => p.id === cuotaSeleccionada?.proyectoId);
@@ -183,7 +196,7 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!cuotaSeleccionadaId || !esCuotaHabilitada(cuotaSeleccionadaId)) {
-      alert('Esta cuota no está habilitada para cobro o ya fue pagada.');
+      alert('En este módulo solo se permite cobrar la 1ra cuota o pagos al contado. Las cuotas posteriores se revisan por otro flujo.');
       return;
     }
     if (!fechaCobro) {
@@ -219,13 +232,20 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
       }
     }
 
+    if (tasaAplicadaNumerica <= 0) {
+      alert('Por favor ingrese una tasa de cambio válida en Bolívares (mayor a 0,00, máx. 2 decimales).');
+      return;
+    }
+
     const cuota = cuotasCXC.find((c) => c.id === cuotaSeleccionadaId);
     marcarCuotaCobrada(cuotaSeleccionadaId, fechaCobro, bancoDestino, referencia, {
       modo: modoEfectivo,
       porcentajeProyectoDeseado:
         modoEfectivo === 'mayor_porcentaje' ? porcentajeDeseado : undefined,
       montoAdicionalUSD:
-        modoEfectivo === 'monto_exacto' ? montoAdicionalNumericoUSD : undefined
+        modoEfectivo === 'monto_exacto' ? montoAdicionalNumericoUSD : undefined,
+      tasaCambioAplicada: tasaAplicadaNumerica,
+      monedaTasaAplicada: monedaTasaCobro
     });
 
     if (onCobroExitoso && cuota) {
@@ -341,9 +361,9 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
                 if (yaPagada) {
                   sufijoEstado = ' — [YA PAGADA - BLOQUEADA]';
                 } else if (bloqueadaPorPrelacion) {
-                  sufijoEstado = ` — [BLOQUEADA: Pagar primero Cuota #${c.numeroCuota - 1}]`;
+                  sufijoEstado = ' — [REVISIÓN POR OTRO FLUJO: Solo 1ra cuota o Contado]';
                 } else {
-                  sufijoEstado = ' — [EN TURNO PARA COBRO]';
+                  sufijoEstado = ' — [HABILITADA PARA COBRO]';
                 }
 
                 return (
@@ -394,7 +414,7 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
                   marginTop: '4px'
                 }}
               >
-                {formatearMonedaVE(montoMostrarUSD * tasaBCV, 'VES')} (Tasa BCV {formatearMonedaVE(tasaBCV, 'VES')})
+                {formatearMonedaVE(montoMostrarUSD * tasaEfectivaModal, 'VES')} (Tasa {formatearMonedaVE(tasaEfectivaModal, 'VES')} / {simboloDivisaTasa})
               </div>
               <div
                 style={{
@@ -917,10 +937,131 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
             />
           </div>
 
-          {/* 3. Banco Destino */}
+          {/* 3. Tasa de Cambio del Cobro (Bs., máx. 2 decimales + selector $ / €) */}
+          <div style={{ marginBottom: '16px' }}>
+            <label style={{ display: 'block', fontWeight: 700, fontSize: '0.90rem', color: '#1e293b', marginBottom: '4px' }}>
+              3. Tasa de Cambio Aplicada al Cobro (Bs.):
+            </label>
+            <div style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '6px' }}>
+              Ingrese la tasa en Bolívares (hasta 2 decimales) y seleccione <strong>$</strong> o <strong>€</strong> para registrarla en la factura y resumen.
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'stretch',
+                border: '1.5px solid #cbd5e1',
+                borderRadius: '10px',
+                overflow: 'hidden',
+                backgroundColor: '#ffffff'
+              }}
+            >
+              <span
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '0 14px',
+                  backgroundColor: '#f8fafc',
+                  borderRight: '1px solid #e2e8f0',
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontWeight: 800,
+                  fontSize: '0.92rem',
+                  color: '#0f172a',
+                  userSelect: 'none'
+                }}
+              >
+                Bs.
+              </span>
+
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="Ej: 930.00"
+                value={tasaCobroInput}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(',', '.');
+                  // Validación estricta: solo números positivos en Bs. con máximo 2 decimales
+                  if (/^\d*(?:\.\d{0,2})?$/.test(raw)) {
+                    setTasaCobroInput(raw);
+                  }
+                }}
+                onBlur={() => {
+                  const num = parseFloat(tasaCobroInput.replace(',', '.'));
+                  if (!isNaN(num) && num > 0) {
+                    setTasaCobroInput(num.toFixed(2));
+                  }
+                }}
+                required
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '10px 14px',
+                  border: 'none',
+                  outline: 'none',
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: '0.96rem',
+                  fontWeight: 700,
+                  color: '#0f172a',
+                  backgroundColor: '#ffffff'
+                }}
+              />
+
+              {/* Botones de divisa a la derecha: Dólar ($) y Euro (€) */}
+              <div style={{ display: 'flex', borderLeft: '1px solid #cbd5e1', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMonedaTasaCobro('USD');
+                    setTasaCobroInput(tasaBCV.toFixed(2));
+                  }}
+                  title="Registrar tasa en Dólares ($)"
+                  style={{
+                    minWidth: '52px',
+                    padding: '0 14px',
+                    border: 'none',
+                    borderRight: '1px solid #cbd5e1',
+                    backgroundColor: monedaTasaCobro === 'USD' ? '#059669' : '#f8fafc',
+                    color: monedaTasaCobro === 'USD' ? '#ffffff' : '#334155',
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontWeight: 800,
+                    fontSize: '1.05rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  $
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMonedaTasaCobro('EUR');
+                    if (tasaEuroBCV && tasaEuroBCV > 0) {
+                      setTasaCobroInput(tasaEuroBCV.toFixed(2));
+                    }
+                  }}
+                  title="Registrar tasa en Euros (€)"
+                  style={{
+                    minWidth: '52px',
+                    padding: '0 14px',
+                    border: 'none',
+                    backgroundColor: monedaTasaCobro === 'EUR' ? '#0284c7' : '#f8fafc',
+                    color: monedaTasaCobro === 'EUR' ? '#ffffff' : '#334155',
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontWeight: 800,
+                    fontSize: '1.05rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  €
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Banco Destino */}
           <div style={{ marginBottom: '16px' }}>
             <label style={{ display: 'block', fontWeight: 700, fontSize: '0.90rem', color: '#1e293b', marginBottom: '6px' }}>
-              3. Cuenta Bancaria Receptora:
+              4. Cuenta Bancaria Receptora:
             </label>
             <select
               value={bancoDestino}
@@ -944,10 +1085,10 @@ export const ModalNuevoCobro: React.FC<ModalNuevoCobroProps> = ({
             </select>
           </div>
 
-          {/* 4. Referencia Bancaria */}
+          {/* 5. Referencia Bancaria */}
           <div style={{ marginBottom: '22px' }}>
             <label style={{ display: 'block', fontWeight: 700, fontSize: '0.90rem', color: '#1e293b', marginBottom: '6px' }}>
-              4. Número de Referencia o Comprobante:
+              5. Número de Referencia o Comprobante:
             </label>
             <input
               type="text"

@@ -59,6 +59,15 @@ export const exportarOImprimirResumenProyecto = ({
       const pctCuota =
         montoTotalProyectoUSD > 0 ? Math.round((c.montoUSD / montoTotalProyectoUSD) * 100) : 0;
 
+      const tasaFila = c.tasaCambioAplicada && c.tasaCambioAplicada > 0 ? c.tasaCambioAplicada : tasaBCV;
+      const simboloDivisaFila = c.monedaTasaAplicada === 'EUR' ? '€' : '$';
+      const etiquetaTasaFila =
+        c.tasaCambioAplicada && c.tasaCambioAplicada > 0
+          ? `<div style="font-size: 10.5px; color: #0369a1; font-weight: 700; margin-top: 2px;">
+               Tasa aplicada: ${formatearMonedaVE(c.tasaCambioAplicada, 'VES')} / ${simboloDivisaFila}
+             </div>`
+          : '';
+
       return `
         <tr style="${esActual ? 'background-color: #f0fdf4;' : ''}">
           <td>
@@ -71,6 +80,7 @@ export const exportarOImprimirResumenProyecto = ({
             <div style="font-size: 11px; color: #1d4ed8; font-weight: 600; margin-top: 2px;">
               ${c.numeroFactura ? `N° ${c.numeroFactura}` : 'Sin factura emitida'} • Vence: ${formatearFechaVE(c.fechaVencimiento)}
             </div>
+            ${etiquetaTasaFila}
           </td>
           <td>
             ${
@@ -84,11 +94,18 @@ export const exportarOImprimirResumenProyecto = ({
           </td>
           <td class="mono">
             <div style="font-weight: 700; color: #0f172a; font-size: 12.5px;">
-              ${formatearMonedaVE(c.montoUSD * tasaBCV, 'VES')}
+              ${formatearMonedaVE(c.montoUSD * tasaFila, 'VES')}
             </div>
             <div style="font-size: 11px; color: #64748b; font-weight: 600;">
               Ref. ${formatearMonedaVE(c.montoUSD, 'USD')}
             </div>
+          </td>
+          <td class="mono">
+            ${
+              esCobrada && c.tasaCambioAplicada && c.tasaCambioAplicada > 0
+                ? `<span style="font-weight: 700; color: #0369a1; font-size: 11.5px;">${formatearMonedaVE(c.tasaCambioAplicada, 'VES')} / ${simboloDivisaFila}</span>`
+                : '<span style="color: #94a3b8; font-size: 11px;">Sin registrar</span>'
+            }
           </td>
           <td>
             <span class="badge ${esCobrada ? 'badge-success' : c.estatus === 'Vencido' ? 'badge-danger' : 'badge-warn'}">
@@ -510,6 +527,7 @@ export const exportarOImprimirResumenProyecto = ({
             <th>Cuota / Factura</th>
             <th>Hito PMO & Avance</th>
             <th>Monto Cuota (VES / Ref. USD)</th>
+            <th>Tasa Pago (Bs.)</th>
             <th>Estatus</th>
           </tr>
         </thead>

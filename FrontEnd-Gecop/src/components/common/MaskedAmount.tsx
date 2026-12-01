@@ -76,7 +76,7 @@ export const MaskedAmount: React.FC<MaskedAmountProps> = ({
             style={{
               fontFamily: "'JetBrains Mono', 'Courier New', Courier, monospace",
               fontWeight: 600,
-              fontSize: '0.90rem',
+              fontSize: '0.98rem',
               color: '#475569',
               marginTop: '3px',
               lineHeight: 1.25,

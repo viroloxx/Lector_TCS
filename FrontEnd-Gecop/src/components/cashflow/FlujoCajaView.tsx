@@ -36,7 +36,15 @@ const ETIQUETAS_POSICION_MES = [
   'Mes Actual',
   'Mes Siguiente',
   'Mes Subsiguiente',
-  '4to Mes'
+  '4to Mes',
+  '5to Mes',
+  '6to Mes',
+  '7mo Mes',
+  '8vo Mes',
+  '9no Mes',
+  '10mo Mes',
+  '11mo Mes',
+  '12mo Mes'
 ];
 
 const NOMBRES_MESES_ES = [
@@ -57,7 +65,7 @@ const NOMBRES_MESES_ES = [
 export const FlujoCajaView: React.FC = () => {
   const { cuotasCXC, compromisosCXP, proyectos, clientes, tasaBCV } = useData();
   const [mostrarMontos, setMostrarMontos] = useState<boolean>(false);
-  const [horizonteMeses, setHorizonteMeses] = useState<1 | 2 | 3 | 4>(3);
+  const [horizonteMeses, setHorizonteMeses] = useState<number>(3);
   const [filtroMesKey, setFiltroMesKey] = useState<string>('TODOS');
 
   const fmtMonto = (montoUSD: number, moneda: 'VES' | 'USD'): string => {
@@ -65,12 +73,12 @@ export const FlujoCajaView: React.FC = () => {
     return enmascararMonto(formatearMonedaVE(val, moneda), !mostrarMontos);
   };
 
-  const handleCambioHorizonte = (nuevoHorizonte: 1 | 2 | 3 | 4) => {
+  const handleCambioHorizonte = (nuevoHorizonte: number) => {
     setHorizonteMeses(nuevoHorizonte);
     setFiltroMesKey('TODOS');
   };
 
-  // Opciones dinámicas de la barra seleccionadora desde el mes actual hacia adelante (tope: 4 meses)
+  // Opciones dinámicas de la barra seleccionadora desde el mes actual hacia adelante (hasta 1 año / 12 meses)
   const opcionesBarraMeses = useMemo(() => {
     const hoy = new Date();
     const baseYear = hoy.getFullYear();
@@ -78,7 +86,7 @@ export const FlujoCajaView: React.FC = () => {
 
     const mesInicioNombre = NOMBRES_MESES_ES[baseMonth];
 
-    return ([1, 2, 3, 4] as const).map((cantidad) => {
+    return Array.from({ length: 12 }, (_, idx) => idx + 1).map((cantidad) => {
       const fechaFin = new Date(baseYear, baseMonth + cantidad - 1, 1);
       const finMesNombre = NOMBRES_MESES_ES[fechaFin.getMonth()];
       const finYear = fechaFin.getFullYear();
@@ -98,20 +106,21 @@ export const FlujoCajaView: React.FC = () => {
       return {
         valor: cantidad,
         label:
-          cantidad === 4
-            ? `${rangoTexto} (Tope: 4 meses)`
+          cantidad === 12
+            ? `${rangoTexto} (1 año)`
             : `${rangoTexto} (${cantidad} meses)`
       };
     });
   }, []);
 
-  // 1. Capital real actual en caja proveniente EXCLUSIVAMENTE de proyectos activos (Cobrado CXC - Pagado CXP)
+  // 1. Cálculos de Capital de Proyectos (Hoy, Si todo estuviera cobrado hoy, y Proyección hasta el mes elegido)
   const {
     capitalActualProyectosUSD,
     totalCobradoProyectosUSD,
     totalPagadoProyectosUSD,
-    montoMoraTotalUSD,
-    cantidadCuotasMora,
+    capitalSiTodoCobradoHoyUSD,
+    totalContratadoProyectosUSD,
+    totalComprometidoCxpUSD,
     mesesProyectados,
     movimientosProyectados
   } = useMemo(() => {
@@ -123,7 +132,11 @@ export const FlujoCajaView: React.FC = () => {
       .filter((c) => c.estatus === 'Pagado')
       .reduce((acc, c) => acc + c.montoUSD, 0);
 
+    const totalContratado = cuotasCXC.reduce((acc, c) => acc + c.montoUSD, 0);
+    const totalComprometido = compromisosCXP.reduce((acc, c) => acc + c.montoUSD, 0);
+
     const capitalBase = Number((cobradoReal - pagadoReal).toFixed(2));
+    const capitalSiTodoCobrado = Number((totalContratado - totalComprometido).toFixed(2));
 
     // Generar los meses consecutivos a partir del mes actual según el horizonte elegido (1 a 4 meses)
     const hoy = new Date();
@@ -145,10 +158,6 @@ export const FlujoCajaView: React.FC = () => {
     });
 
     const setMeses = new Set(horizonteDinamico.map((m) => m.mesKey));
-
-    // Cuotas en mora / atraso (para recordatorio concreto en Bolívares)
-    const cuotasEnMora = cuotasCXC.filter((c) => c.estatus === 'Vencido');
-    const totalMoraUSD = cuotasEnMora.reduce((acc, c) => acc + c.montoUSD, 0);
 
     // Recopilar movimientos proyectados (pendientes por cobrar y pendientes por pagar) dentro del horizonte
     const listaMovimientos: MovimientoCaja[] = [];
@@ -240,18 +249,20 @@ export const FlujoCajaView: React.FC = () => {
       capitalActualProyectosUSD: capitalBase,
       totalCobradoProyectosUSD: cobradoReal,
       totalPagadoProyectosUSD: pagadoReal,
-      montoMoraTotalUSD: totalMoraUSD,
-      cantidadCuotasMora: cuotasEnMora.length,
+      capitalSiTodoCobradoHoyUSD: capitalSiTodoCobrado,
+      totalContratadoProyectosUSD: totalContratado,
+      totalComprometidoCxpUSD: totalComprometido,
       mesesProyectados: mesesCalculados,
       movimientosProyectados: listaMovimientos
     };
   }, [cuotasCXC, compromisosCXP, proyectos, clientes, horizonteMeses]);
 
-  const flujoNeto3MesesUSD = mesesProyectados.reduce((acc, m) => acc + m.flujoNetoMesUSD, 0);
-  const capitalFinal3MesesUSD =
-    mesesProyectados.length > 0
-      ? mesesProyectados[mesesProyectados.length - 1].capitalFinalUSD
-      : capitalActualProyectosUSD;
+  const flujoNetoHorizonteUSD = mesesProyectados.reduce((acc, m) => acc + m.flujoNetoMesUSD, 0);
+  const mesFinalSeleccionado =
+    mesesProyectados.length > 0 ? mesesProyectados[mesesProyectados.length - 1] : null;
+  const capitalFinalHorizonteUSD = mesFinalSeleccionado
+    ? mesFinalSeleccionado.capitalFinalUSD
+    : capitalActualProyectosUSD;
 
   // Escala máxima para el gráfico de barras agrupadas
   const maxValorGraficoUSD = Math.max(
@@ -302,7 +313,7 @@ export const FlujoCajaView: React.FC = () => {
             <select
               id="selector-proyeccion-caja"
               value={horizonteMeses}
-              onChange={(e) => handleCambioHorizonte(Number(e.target.value) as 1 | 2 | 3 | 4)}
+              onChange={(e) => handleCambioHorizonte(Number(e.target.value))}
               style={{
                 padding: '9px 14px',
                 borderRadius: '10px',
@@ -333,7 +344,7 @@ export const FlujoCajaView: React.FC = () => {
         </div>
       </div>
 
-      {/* Aviso transparente de alcance + Recordatorio concreto de mora en Bolívares */}
+      {/* Aviso transparente de alcance (solo dinero de proyectos) */}
       <div
         style={{
           backgroundColor: '#f0f9ff',
@@ -341,49 +352,15 @@ export const FlujoCajaView: React.FC = () => {
           borderRadius: '12px',
           padding: '12px 16px',
           marginBottom: '22px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
           fontSize: '0.88rem',
           color: '#0c4a6e'
         }}
       >
-        <div>
-          <strong>Alcance de esta proyección:</strong> Refleja exclusivamente el capital generado por los{' '}
-          <strong>proyectos activos de Odoo</strong> (cobros CXC menos compromisos CXP), sin incluir reservas o saldos bancarios generales de la empresa.
-        </div>
-        {montoMoraTotalUSD > 0 && (
-          <div
-            style={{
-              backgroundColor: '#fef2f2',
-              border: '1.5px solid #fecaca',
-              color: '#991b1b',
-              padding: '8px 12px',
-              borderRadius: '8px',
-              fontWeight: 700,
-              fontSize: '0.88rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '8px'
-            }}
-          >
-            <span>
-              ● Recordar que hay{' '}
-              <strong style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.94rem' }}>
-                {fmtMonto(montoMoraTotalUSD, 'VES')}
-              </strong>{' '}
-              en mora ({cantidadCuotasMora === 1 ? '1 cuota atrasada por cobrar' : `${cantidadCuotasMora} cuotas atrasadas por cobrar`}).
-            </span>
-            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.82rem', color: '#b91c1c' }}>
-              Ref. {fmtMonto(montoMoraTotalUSD, 'USD')}
-            </span>
-          </div>
-        )}
+        <strong>Alcance de esta proyección:</strong> Refleja exclusivamente el capital generado por los{' '}
+        <strong>proyectos activos de Odoo</strong> (cobros CXC menos compromisos CXP), sin incluir reservas o saldos bancarios generales de la empresa.
       </div>
 
-      {/* 3 Tarjetas de Capital y Proyección a 3 Meses */}
+      {/* 3 Tarjetas de Capital súper claras: Hoy, Si todo estuviera cobrado hoy, y Total en el mes elegido */}
       <div
         style={{
           display: 'grid',
@@ -392,16 +369,16 @@ export const FlujoCajaView: React.FC = () => {
           marginBottom: '24px'
         }}
       >
-        {/* 1. Capital Actual en Caja (Proyectos) */}
+        {/* 1. Lo que se tiene el día de hoy */}
         <Card style={{ borderLeft: '5px solid #0284c7', marginBottom: 0 }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-            Capital Actual en Caja (Proyectos)
+          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0369a1', textTransform: 'uppercase' }}>
+            Lo que se tiene el día de hoy
           </div>
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
               fontWeight: 800,
-              fontSize: '1.45rem',
+              fontSize: '1.78rem',
               color: '#0f172a',
               marginTop: '8px',
               whiteSpace: 'nowrap'
@@ -412,10 +389,10 @@ export const FlujoCajaView: React.FC = () => {
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
-              fontSize: '0.86rem',
+              fontSize: '1.10rem',
               color: '#475569',
-              fontWeight: 600,
-              marginTop: '2px'
+              fontWeight: 700,
+              marginTop: '4px'
             }}
           >
             Ref. {fmtMonto(capitalActualProyectosUSD, 'USD')}
@@ -425,7 +402,9 @@ export const FlujoCajaView: React.FC = () => {
               marginTop: '12px',
               paddingTop: '10px',
               borderTop: '1px solid #f1f5f9',
-              fontSize: '0.80rem',
+              fontSize: '0.96rem',
+              fontFamily: "'JetBrains Mono', monospace",
+              fontWeight: 600,
               color: '#475569',
               display: 'flex',
               justifyContent: 'space-between',
@@ -438,88 +417,97 @@ export const FlujoCajaView: React.FC = () => {
           </div>
         </Card>
 
-        {/* 2. Flujo Neto Proyectado */}
+        {/* 2. Lo que se tendría si todos los proyectos estuvieran cobrados hoy */}
         <Card style={{ borderLeft: '5px solid #059669', marginBottom: 0 }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-            Flujo Neto Proyectado
+          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#047857', textTransform: 'uppercase' }}>
+            Si todo estuviera cobrado hoy
           </div>
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
               fontWeight: 800,
-              fontSize: '1.45rem',
-              color: flujoNeto3MesesUSD >= 0 ? '#059669' : '#dc2626',
+              fontSize: '1.78rem',
+              color: capitalSiTodoCobradoHoyUSD >= 0 ? '#059669' : '#dc2626',
               marginTop: '8px',
               whiteSpace: 'nowrap'
             }}
           >
-            {flujoNeto3MesesUSD >= 0 ? '+' : ''}
-            {fmtMonto(flujoNeto3MesesUSD, 'VES')}
+            {fmtMonto(capitalSiTodoCobradoHoyUSD, 'VES')}
           </div>
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
-              fontSize: '0.86rem',
+              fontSize: '1.10rem',
               color: '#475569',
-              fontWeight: 600,
-              marginTop: '2px'
+              fontWeight: 700,
+              marginTop: '4px'
             }}
           >
-            Ref. {flujoNeto3MesesUSD >= 0 ? '+' : ''}
-            {fmtMonto(flujoNeto3MesesUSD, 'USD')}
+            Ref. {fmtMonto(capitalSiTodoCobradoHoyUSD, 'USD')}
           </div>
           <div
             style={{
               marginTop: '12px',
               paddingTop: '10px',
               borderTop: '1px solid #f1f5f9',
-              fontSize: '0.80rem',
-              color: '#475569'
+              fontSize: '0.96rem',
+              fontFamily: "'JetBrains Mono', monospace",
+              fontWeight: 600,
+              color: '#475569',
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: '8px',
+              flexWrap: 'wrap'
             }}
           >
-            Diferencia entre cobros y pagos programados en {mesesProyectados.map((m) => m.mesLabel.split(' ')[0]).join(', ')}.
+            <span>Proyectos: {fmtMonto(totalContratadoProyectosUSD, 'USD')}</span>
+            <span>CXP Total: {fmtMonto(totalComprometidoCxpUSD, 'USD')}</span>
           </div>
         </Card>
 
-        {/* 3. Capital Acumulado Estimado al Cierre */}
+        {/* 3. Cantidad total que tendrá en el mes elegido */}
         <Card style={{ borderLeft: '5px solid #1d4ed8', marginBottom: 0 }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-            Capital Estimado al Cierre
+          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase' }}>
+            Total que tendrás en {mesFinalSeleccionado?.mesLabel || 'el mes elegido'}
           </div>
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
               fontWeight: 800,
-              fontSize: '1.45rem',
-              color: capitalFinal3MesesUSD >= 0 ? '#1d4ed8' : '#dc2626',
+              fontSize: '1.78rem',
+              color: capitalFinalHorizonteUSD >= 0 ? '#1d4ed8' : '#dc2626',
               marginTop: '8px',
               whiteSpace: 'nowrap'
             }}
           >
-            {fmtMonto(capitalFinal3MesesUSD, 'VES')}
+            {fmtMonto(capitalFinalHorizonteUSD, 'VES')}
           </div>
           <div
             style={{
               fontFamily: "'JetBrains Mono', monospace",
-              fontSize: '0.86rem',
+              fontSize: '1.10rem',
               color: '#475569',
-              fontWeight: 600,
-              marginTop: '2px'
+              fontWeight: 700,
+              marginTop: '4px'
             }}
           >
-            Ref. {fmtMonto(capitalFinal3MesesUSD, 'USD')}
+            Ref. {fmtMonto(capitalFinalHorizonteUSD, 'USD')}
           </div>
           <div
             style={{
               marginTop: '12px',
               paddingTop: '10px',
               borderTop: '1px solid #f1f5f9',
-              fontSize: '0.80rem',
+              fontSize: '0.92rem',
               color: '#1e3a8a',
               fontWeight: 600
             }}
           >
-            Capital proyectado disponible para decisiones operativas.
+            Flujo del periodo:{' '}
+            <strong style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+              {flujoNetoHorizonteUSD >= 0 ? '+' : ''}
+              {fmtMonto(flujoNetoHorizonteUSD, 'VES')}
+            </strong>
           </div>
         </Card>
       </div>
@@ -628,8 +616,8 @@ export const FlujoCajaView: React.FC = () => {
 
                   {/* Nombre del mes */}
                   <div style={{ marginBottom: '14px' }}>
-                    <strong style={{ fontSize: '1.12rem', color: '#0f172a' }}>{mes.mesLabel}</strong>
-                    <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
+                    <strong style={{ fontSize: '1.22rem', color: '#0f172a' }}>{mes.mesLabel}</strong>
+                    <div style={{ fontSize: '0.90rem', color: '#64748b', fontWeight: 600 }}>
                       {mes.cantidadMovimientos} movimiento(s) programados
                     </div>
                   </div>
@@ -662,7 +650,7 @@ export const FlujoCajaView: React.FC = () => {
                           transition: 'height 0.35s ease'
                         }}
                       />
-                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#065f46', marginTop: '6px', marginBottom: '6px' }}>
+                      <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#065f46', marginTop: '6px', marginBottom: '6px' }}>
                         Entradas
                       </span>
                     </div>
@@ -680,7 +668,7 @@ export const FlujoCajaView: React.FC = () => {
                           transition: 'height 0.35s ease'
                         }}
                       />
-                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#92400e', marginTop: '6px', marginBottom: '6px' }}>
+                      <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#92400e', marginTop: '6px', marginBottom: '6px' }}>
                         Salidas
                       </span>
                     </div>
@@ -698,55 +686,63 @@ export const FlujoCajaView: React.FC = () => {
                           transition: 'height 0.35s ease'
                         }}
                       />
-                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1e3a8a', marginTop: '6px', marginBottom: '6px' }}>
+                      <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1e3a8a', marginTop: '6px', marginBottom: '6px' }}>
                         Capital
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Cifras exactas y ordenadas del mes */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.82rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569', fontWeight: 600 }}>
-                    <span>Saldo inicial:</span>
-                    <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+                {/* Cifras exactas y ordenadas del mes en tipografía amplia para lectura inmediata */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                    <span style={{ fontSize: '0.84rem', color: '#64748b', fontWeight: 700 }}>Saldo inicial:</span>
+                    <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '1.14rem', fontWeight: 700, color: '#334155' }}>
                       {fmtMonto(mes.capitalInicialUSD, 'VES')}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#047857', fontWeight: 700 }}>
-                    <span>+ Entradas CXC:</span>
-                    <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                    <span style={{ fontSize: '0.84rem', color: '#047857', fontWeight: 700 }}>+ Entradas CXC:</span>
+                    <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '1.14rem', fontWeight: 800, color: '#059669' }}>
                       {fmtMonto(mes.entradasPendientesUSD, 'VES')}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#b45309', fontWeight: 700 }}>
-                    <span>− Salidas CXP:</span>
-                    <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                    <span style={{ fontSize: '0.84rem', color: '#b45309', fontWeight: 700 }}>− Salidas CXP:</span>
+                    <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '1.14rem', fontWeight: 800, color: '#d97706' }}>
                       {fmtMonto(mes.salidasPendientesUSD, 'VES')}
                     </span>
                   </div>
                   <div
                     style={{
                       backgroundColor: '#eff6ff',
-                      border: '1px solid #bfdbfe',
-                      borderRadius: '8px',
-                      padding: '8px 10px',
+                      border: '1.5px solid #bfdbfe',
+                      borderRadius: '10px',
+                      padding: '10px 12px',
                       marginTop: '4px'
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#1d4ed8', fontWeight: 800 }}>
-                      <span>= Capital cierre:</span>
-                      <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-                        {fmtMonto(mes.capitalFinalUSD, 'VES')}
-                      </span>
+                    <div style={{ fontSize: '0.86rem', color: '#1e3a8a', fontWeight: 800 }}>
+                      = Capital cierre:
                     </div>
                     <div
                       style={{
-                        textAlign: 'right',
-                        fontSize: '0.74rem',
+                        fontFamily: "'JetBrains Mono', monospace",
+                        fontSize: '1.22rem',
+                        fontWeight: 800,
+                        color: '#1d4ed8',
+                        marginTop: '2px',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {fmtMonto(mes.capitalFinalUSD, 'VES')}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '0.98rem',
                         color: '#1e40af',
                         fontFamily: "'JetBrains Mono', monospace",
-                        fontWeight: 600,
+                        fontWeight: 700,
                         marginTop: '2px'
                       }}
                     >
@@ -825,28 +821,28 @@ export const FlujoCajaView: React.FC = () => {
                       {mes.etiquetaPosicion}
                     </span>
                     <div>{mes.mesLabel}</div>
-                    <div style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>
+                    <div style={{ fontSize: '0.88rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>
                       {mes.cantidadMovimientos} movimiento(s)
                     </div>
                   </td>
                   <td style={{ padding: '16px', fontFamily: "'JetBrains Mono', monospace", whiteSpace: 'nowrap' }}>
-                    <div style={{ fontWeight: 700, color: '#334155' }}>{fmtMonto(mes.capitalInicialUSD, 'VES')}</div>
-                    <div style={{ fontSize: '0.76rem', color: '#64748b' }}>Ref. {fmtMonto(mes.capitalInicialUSD, 'USD')}</div>
+                    <div style={{ fontWeight: 700, fontSize: '1.16rem', color: '#334155' }}>{fmtMonto(mes.capitalInicialUSD, 'VES')}</div>
+                    <div style={{ fontSize: '0.98rem', color: '#64748b', fontWeight: 600 }}>Ref. {fmtMonto(mes.capitalInicialUSD, 'USD')}</div>
                   </td>
                   <td style={{ padding: '16px', fontFamily: "'JetBrains Mono', monospace", whiteSpace: 'nowrap' }}>
-                    <div style={{ fontWeight: 700, color: '#059669' }}>{fmtMonto(mes.entradasPendientesUSD, 'VES')}</div>
-                    <div style={{ fontSize: '0.76rem', color: '#047857' }}>Ref. {fmtMonto(mes.entradasPendientesUSD, 'USD')}</div>
+                    <div style={{ fontWeight: 700, fontSize: '1.16rem', color: '#059669' }}>{fmtMonto(mes.entradasPendientesUSD, 'VES')}</div>
+                    <div style={{ fontSize: '0.98rem', color: '#047857', fontWeight: 600 }}>Ref. {fmtMonto(mes.entradasPendientesUSD, 'USD')}</div>
                   </td>
                   <td style={{ padding: '16px', fontFamily: "'JetBrains Mono', monospace", whiteSpace: 'nowrap' }}>
-                    <div style={{ fontWeight: 700, color: '#d97706' }}>{fmtMonto(mes.salidasPendientesUSD, 'VES')}</div>
-                    <div style={{ fontSize: '0.76rem', color: '#b45309' }}>Ref. {fmtMonto(mes.salidasPendientesUSD, 'USD')}</div>
+                    <div style={{ fontWeight: 700, fontSize: '1.16rem', color: '#d97706' }}>{fmtMonto(mes.salidasPendientesUSD, 'VES')}</div>
+                    <div style={{ fontSize: '0.98rem', color: '#b45309', fontWeight: 600 }}>Ref. {fmtMonto(mes.salidasPendientesUSD, 'USD')}</div>
                   </td>
                   <td style={{ padding: '16px', fontFamily: "'JetBrains Mono', monospace", whiteSpace: 'nowrap' }}>
-                    <div style={{ fontWeight: 800, color: mes.flujoNetoMesUSD >= 0 ? '#059669' : '#dc2626' }}>
+                    <div style={{ fontWeight: 800, fontSize: '1.16rem', color: mes.flujoNetoMesUSD >= 0 ? '#059669' : '#dc2626' }}>
                       {mes.flujoNetoMesUSD >= 0 ? '+' : ''}
                       {fmtMonto(mes.flujoNetoMesUSD, 'VES')}
                     </div>
-                    <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                    <div style={{ fontSize: '0.98rem', color: '#64748b', fontWeight: 600 }}>
                       Ref. {mes.flujoNetoMesUSD >= 0 ? '+' : ''}
                       {fmtMonto(mes.flujoNetoMesUSD, 'USD')}
                     </div>
@@ -860,8 +856,8 @@ export const FlujoCajaView: React.FC = () => {
                         padding: '6px 10px'
                       }}
                     >
-                      <div style={{ fontWeight: 800, color: '#1d4ed8' }}>{fmtMonto(mes.capitalFinalUSD, 'VES')}</div>
-                      <div style={{ fontSize: '0.75rem', color: '#1e40af' }}>Ref. {fmtMonto(mes.capitalFinalUSD, 'USD')}</div>
+                      <div style={{ fontWeight: 800, fontSize: '1.16rem', color: '#1d4ed8' }}>{fmtMonto(mes.capitalFinalUSD, 'VES')}</div>
+                      <div style={{ fontSize: '0.98rem', color: '#1e40af', fontWeight: 600 }}>Ref. {fmtMonto(mes.capitalFinalUSD, 'USD')}</div>
                     </div>
                   </td>
                 </tr>
@@ -962,10 +958,10 @@ export const FlujoCajaView: React.FC = () => {
                       }}
                     >
                       <td style={{ padding: '16px', whiteSpace: 'nowrap' }}>
-                        <div style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, fontSize: '0.96rem', color: '#0f172a' }}>
+                        <div style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, fontSize: '1.16rem', color: '#0f172a' }}>
                           {formatearFechaVE(mov.fecha)}
                         </div>
-                        <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>
+                        <div style={{ fontSize: '0.88rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>
                           {mov.mesLabel}
                         </div>
                       </td>
@@ -997,11 +993,11 @@ export const FlujoCajaView: React.FC = () => {
                       </td>
 
                       <td style={{ padding: '16px', fontFamily: "'JetBrains Mono', monospace", whiteSpace: 'nowrap' }}>
-                        <div style={{ fontWeight: 800, color: esEntrada ? '#059669' : '#b45309', fontSize: '0.96rem' }}>
+                        <div style={{ fontWeight: 800, color: esEntrada ? '#059669' : '#b45309', fontSize: '1.16rem' }}>
                           {esEntrada ? '+' : '−'}
                           {fmtMonto(mov.montoUSD, 'VES')}
                         </div>
-                        <div style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 600 }}>
+                        <div style={{ fontSize: '0.98rem', color: '#64748b', fontWeight: 600 }}>
                           Ref. {esEntrada ? '+' : '−'}
                           {fmtMonto(mov.montoUSD, 'USD')}
                         </div>

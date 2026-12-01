@@ -158,6 +158,8 @@ export interface OpcionesCobroExtra {
   modo: ModoCobroProyecto;
   porcentajeProyectoDeseado?: number;
   montoAdicionalUSD?: number;
+  tasaCambioAplicada?: number;
+  monedaTasaAplicada?: 'USD' | 'EUR';
 }
 
 export interface CuotaReajustadaPreview {

@@ -42,8 +42,9 @@ export const ModalResumenCobro: React.FC<ModalResumenCobroProps> = ({
   const esPagoAlContado =
     proyecto?.modalidadPago === 'Al Contado' || cuotasProyecto.length === 1;
 
-  const fmtMonto = (montoUSD: number, moneda: 'VES' | 'USD'): string => {
-    const val = moneda === 'VES' ? montoUSD * tasaBCV : montoUSD;
+  const fmtMonto = (montoUSD: number, moneda: 'VES' | 'USD', tasaPersonalizada?: number): string => {
+    const tasaUsada = tasaPersonalizada && tasaPersonalizada > 0 ? tasaPersonalizada : tasaBCV;
+    const val = moneda === 'VES' ? montoUSD * tasaUsada : montoUSD;
     return enmascararMonto(formatearMonedaVE(val, moneda), !mostrarMontosResumen);
   };
 
@@ -289,6 +290,25 @@ export const ModalResumenCobro: React.FC<ModalResumenCobroProps> = ({
                   Ref. {fmtMonto(cuota.montoUSD, 'USD')}
                 </span>
               </div>
+              {cuota.tasaCambioAplicada && cuota.tasaCambioAplicada > 0 && (
+                <div
+                  style={{
+                    fontSize: '0.80rem',
+                    color: '#0369a1',
+                    backgroundColor: '#e0f2fe',
+                    border: '1px solid #bae6fd',
+                    borderRadius: '6px',
+                    padding: '4px 8px',
+                    marginTop: '6px',
+                    fontWeight: 700,
+                    fontFamily: "'JetBrains Mono', monospace",
+                    display: 'inline-block'
+                  }}
+                >
+                  Tasa Registrada: {formatearMonedaVE(cuota.tasaCambioAplicada, 'VES')} /{' '}
+                  {cuota.monedaTasaAplicada === 'EUR' ? '€' : '$'}
+                </div>
+              )}
               {cuota.bancoReceptor && (
                 <div style={{ fontSize: '0.78rem', color: '#166534', marginTop: '4px', fontWeight: 600 }}>
                   Cuenta Receptora: {cuota.bancoReceptor}
@@ -463,13 +483,14 @@ export const ModalResumenCobro: React.FC<ModalResumenCobroProps> = ({
             Desglose de Cuotas Pagadas e Hitos PMO del Proyecto
           </h4>
 
-          <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden' }}>
+          <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.86rem' }}>
               <thead>
                 <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1.5px solid #e2e8f0' }}>
                   <th style={{ padding: '10px 12px', color: '#475569', fontWeight: 700 }}>Cuota / Factura</th>
                   <th style={{ padding: '10px 12px', color: '#475569', fontWeight: 700 }}>Hito PMO & Avance</th>
                   <th style={{ padding: '10px 12px', color: '#475569', fontWeight: 700 }}>Monto Cuota</th>
+                  <th style={{ padding: '10px 12px', color: '#475569', fontWeight: 700 }}>Tasa Pago (Bs.)</th>
                   <th style={{ padding: '10px 12px', color: '#475569', fontWeight: 700 }}>Estatus</th>
                 </tr>
               </thead>
@@ -530,6 +551,20 @@ export const ModalResumenCobro: React.FC<ModalResumenCobroProps> = ({
                         <div style={{ fontSize: '0.76rem', color: '#2563eb', fontWeight: 600, marginTop: '2px' }}>
                           {c.numeroFactura ? `N° ${c.numeroFactura}` : 'Sin factura emitida'} • Vence: {formatearFechaVE(c.fechaVencimiento)}
                         </div>
+                        {c.tasaCambioAplicada && c.tasaCambioAplicada > 0 && (
+                          <div
+                            style={{
+                              fontSize: '0.74rem',
+                              color: '#0369a1',
+                              fontWeight: 700,
+                              marginTop: '3px',
+                              fontFamily: "'JetBrains Mono', monospace"
+                            }}
+                          >
+                            Tasa aplicada: {formatearMonedaVE(c.tasaCambioAplicada, 'VES')} /{' '}
+                            {c.monedaTasaAplicada === 'EUR' ? '€' : '$'}
+                          </div>
+                        )}
                       </td>
 
                       <td style={{ padding: '12px' }}>
@@ -550,13 +585,38 @@ export const ModalResumenCobro: React.FC<ModalResumenCobroProps> = ({
                         )}
                       </td>
 
-                      <td style={{ padding: '12px' }}>
+                      <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>
                         <div style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, color: '#0f172a' }}>
-                          {fmtMonto(c.montoUSD, 'VES')}
+                          {fmtMonto(c.montoUSD, 'VES', c.estatus === 'Cobrado' ? c.tasaCambioAplicada : undefined)}
                         </div>
-                        <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.76rem', color: '#64748b', fontWeight: 600 }}>
+                        <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
                           Ref. {fmtMonto(c.montoUSD, 'USD')}
                         </div>
+                      </td>
+
+                      <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>
+                        {c.estatus === 'Cobrado' && c.tasaCambioAplicada && c.tasaCambioAplicada > 0 ? (
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              fontFamily: "'JetBrains Mono', monospace",
+                              fontWeight: 700,
+                              fontSize: '0.82rem',
+                              color: '#0369a1',
+                              backgroundColor: '#e0f2fe',
+                              border: '1px solid #bae6fd',
+                              padding: '4px 8px',
+                              borderRadius: '6px'
+                            }}
+                          >
+                            {formatearMonedaVE(c.tasaCambioAplicada, 'VES')} /{' '}
+                            {c.monedaTasaAplicada === 'EUR' ? '€' : '$'}
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '0.80rem', color: '#94a3b8', fontWeight: 600 }}>
+                            Sin registrar
+                          </span>
+                        )}
                       </td>
 
                       <td style={{ padding: '12px' }}>

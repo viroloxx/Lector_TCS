@@ -81,6 +81,8 @@ export interface CuotaCXC {
   fechaCobroEfectivo?: string;
   bancoReceptor?: string;
   referenciaCobro?: string;
+  tasaCambioAplicada?: number; // Tasa en Bs. registrada manualmente al momento del cobro
+  monedaTasaAplicada?: 'USD' | 'EUR'; // Divisa seleccionada ($ o €) para esa tasa
   comentarios?: string;
 }
 
@@ -96,6 +98,8 @@ export interface CompromisoCXP {
   estatus: EstatusCXP;
   fechaPagoEfectivo?: string;
   soporteComprobante?: string;
+  tasaCambioAplicada?: number; // Tasa en Bs. registrada manualmente al momento del pago
+  monedaTasaAplicada?: 'USD' | 'EUR'; // Divisa seleccionada ($ o €) para esa tasa
 }
 
 export interface RegistroPago {

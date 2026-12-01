@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import { Button } from './Button';
 import { formatearMonedaVE } from '../../utils/formatters';
@@ -31,7 +31,7 @@ export const ModalNuevoPago: React.FC<ModalNuevoPagoProps> = ({
   compromisoInicialId,
   onPagoExitoso
 }) => {
-  const { compromisosCXP, tasaBCV, marcarCompromisoPagado } = useData();
+  const { compromisosCXP, tasaBCV, tasaEuroBCV, marcarCompromisoPagado } = useData();
   const [compromisoSeleccionadoId, setCompromisoSeleccionadoId] = useState<string>('');
   const [opcionSeleccionadaId, setOpcionSeleccionadaId] = useState<string>('preventa');
 
@@ -46,6 +46,8 @@ export const ModalNuevoPago: React.FC<ModalNuevoPagoProps> = ({
 
   const fechaHoy = getFechaHoy();
   const [fechaPago, setFechaPago] = useState<string>(fechaHoy);
+  const [tasaPagoInput, setTasaPagoInput] = useState<string>(tasaBCV.toFixed(2));
+  const [monedaTasaPago, setMonedaTasaPago] = useState<'USD' | 'EUR'>('USD');
   const [bancoOrigen, setBancoOrigen] = useState<string>(BANCOS_VENEZOLANOS[0].etiquetaCta);
   const [referencia, setReferencia] = useState<string>('');
 
@@ -60,9 +62,20 @@ export const ModalNuevoPago: React.FC<ModalNuevoPagoProps> = ({
       }
       setOpcionSeleccionadaId('preventa');
       setFechaPago(fechaHoy);
+      setTasaPagoInput(tasaBCV.toFixed(2));
+      setMonedaTasaPago('USD');
       setReferencia('');
     }
-  }, [isOpen, compromisoInicialId, compromisosCXP, fechaHoy]);
+  }, [isOpen, compromisoInicialId, compromisosCXP, fechaHoy, tasaBCV]);
+
+  const tasaAplicadaNumerica = useMemo(() => {
+    const parsed = parseFloat(tasaPagoInput.replace(',', '.'));
+    if (isNaN(parsed) || parsed <= 0) return 0;
+    return Number(parsed.toFixed(2));
+  }, [tasaPagoInput]);
+
+  const tasaEfectivaModal = tasaAplicadaNumerica > 0 ? tasaAplicadaNumerica : tasaBCV;
+  const simboloDivisaTasa = monedaTasaPago === 'EUR' ? '€' : '$';
 
   if (!isOpen) return null;
 
@@ -87,9 +100,19 @@ export const ModalNuevoPago: React.FC<ModalNuevoPagoProps> = ({
       alert('La fecha seleccionada no puede ser posterior a la fecha actual');
       return;
     }
+    if (tasaAplicadaNumerica <= 0) {
+      alert('Por favor ingrese una tasa de cambio válida en Bolívares (mayor a 0,00, máx. 2 decimales).');
+      return;
+    }
     const idParaMarcar = compromisoSeleccionadoId || compromisosLiberados[0]?.id;
     if (idParaMarcar) {
-      marcarCompromisoPagado(idParaMarcar, referencia, fechaPago);
+      marcarCompromisoPagado(
+        idParaMarcar,
+        referencia,
+        fechaPago,
+        tasaAplicadaNumerica,
+        monedaTasaPago
+      );
     }
     if (onPagoExitoso) {
       onPagoExitoso(opcionSeleccionada.nombre, `${opcionSeleccionada.porcentaje}%`);
@@ -210,7 +233,7 @@ export const ModalNuevoPago: React.FC<ModalNuevoPagoProps> = ({
                   marginTop: '4px'
                 }}
               >
-                {formatearMonedaVE(opcionSeleccionada.montoUSD * tasaBCV, 'VES')} (Tasa BCV {formatearMonedaVE(tasaBCV, 'VES')})
+                {formatearMonedaVE(opcionSeleccionada.montoUSD * tasaEfectivaModal, 'VES')} (Tasa {formatearMonedaVE(tasaEfectivaModal, 'VES')} / {simboloDivisaTasa})
               </div>
               <div
                 style={{
@@ -268,10 +291,131 @@ export const ModalNuevoPago: React.FC<ModalNuevoPagoProps> = ({
             />
           </div>
 
-          {/* Banco Emisor */}
+          {/* 3. Tasa de Cambio del Pago (Bs., máx. 2 decimales + selector $ / €) */}
+          <div style={{ marginBottom: '18px' }}>
+            <label style={{ display: 'block', fontWeight: 700, fontSize: '0.90rem', color: '#1e293b', marginBottom: '4px' }}>
+              3. Tasa de Cambio Aplicada al Pago (Bs.):
+            </label>
+            <div style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '6px' }}>
+              Ingrese la tasa en Bolívares (hasta 2 decimales) y seleccione <strong>$</strong> o <strong>€</strong> para registrarla en el resumen de pagos.
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'stretch',
+                border: '1.5px solid #cbd5e1',
+                borderRadius: '10px',
+                overflow: 'hidden',
+                backgroundColor: '#ffffff'
+              }}
+            >
+              <span
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '0 14px',
+                  backgroundColor: '#f8fafc',
+                  borderRight: '1px solid #e2e8f0',
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontWeight: 800,
+                  fontSize: '0.92rem',
+                  color: '#0f172a',
+                  userSelect: 'none'
+                }}
+              >
+                Bs.
+              </span>
+
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="Ej: 930.00"
+                value={tasaPagoInput}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(',', '.');
+                  // Validación estricta: solo números positivos en Bs. con máximo 2 decimales
+                  if (/^\d*(?:\.\d{0,2})?$/.test(raw)) {
+                    setTasaPagoInput(raw);
+                  }
+                }}
+                onBlur={() => {
+                  const num = parseFloat(tasaPagoInput.replace(',', '.'));
+                  if (!isNaN(num) && num > 0) {
+                    setTasaPagoInput(num.toFixed(2));
+                  }
+                }}
+                required
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '10px 14px',
+                  border: 'none',
+                  outline: 'none',
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: '0.96rem',
+                  fontWeight: 700,
+                  color: '#0f172a',
+                  backgroundColor: '#ffffff'
+                }}
+              />
+
+              {/* Botones de divisa a la derecha: Dólar ($) y Euro (€) */}
+              <div style={{ display: 'flex', borderLeft: '1px solid #cbd5e1', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMonedaTasaPago('USD');
+                    setTasaPagoInput(tasaBCV.toFixed(2));
+                  }}
+                  title="Registrar tasa en Dólares ($)"
+                  style={{
+                    minWidth: '52px',
+                    padding: '0 14px',
+                    border: 'none',
+                    borderRight: '1px solid #cbd5e1',
+                    backgroundColor: monedaTasaPago === 'USD' ? '#059669' : '#f8fafc',
+                    color: monedaTasaPago === 'USD' ? '#ffffff' : '#334155',
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontWeight: 800,
+                    fontSize: '1.05rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  $
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMonedaTasaPago('EUR');
+                    if (tasaEuroBCV && tasaEuroBCV > 0) {
+                      setTasaPagoInput(tasaEuroBCV.toFixed(2));
+                    }
+                  }}
+                  title="Registrar tasa en Euros (€)"
+                  style={{
+                    minWidth: '52px',
+                    padding: '0 14px',
+                    border: 'none',
+                    backgroundColor: monedaTasaPago === 'EUR' ? '#0284c7' : '#f8fafc',
+                    color: monedaTasaPago === 'EUR' ? '#ffffff' : '#334155',
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontWeight: 800,
+                    fontSize: '1.05rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  €
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Banco Emisor */}
           <div style={{ marginBottom: '18px' }}>
             <label style={{ display: 'block', fontWeight: 700, fontSize: '0.90rem', color: '#1e293b', marginBottom: '6px' }}>
-              3. Banco Emisor del Desembolso:
+              4. Banco Emisor del Desembolso:
             </label>
             <select
               value={bancoOrigen}
@@ -295,10 +439,10 @@ export const ModalNuevoPago: React.FC<ModalNuevoPagoProps> = ({
             </select>
           </div>
 
-          {/* Referencia Operación */}
+          {/* 5. Referencia Operación */}
           <div style={{ marginBottom: '24px' }}>
             <label style={{ display: 'block', fontWeight: 700, fontSize: '0.90rem', color: '#1e293b', marginBottom: '6px' }}>
-              4. Referencia de Transferencia / Orden de Pago:
+              5. Referencia de Transferencia / Orden de Pago:
             </label>
             <input
               type="text"

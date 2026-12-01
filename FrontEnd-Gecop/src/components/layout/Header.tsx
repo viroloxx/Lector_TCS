@@ -13,12 +13,25 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({ sidebarOpen, onToggleSidebar, onNavigate }) => {
   const {
     tasaBCV,
+    tasaEuroBCV,
     cargandoTasaBCV,
     fechaActualizacionBCV,
     fuenteTasaBCV,
     sincronizarTasaBCV,
-    kpis
+    proyectos,
+    cuotasCXC
   } = useData();
+
+  // Contar únicamente proyectos cuya 1ra cuota o pago al contado aún está sin cobrar
+  const proyectosPorCobrarCount = proyectos.filter((prj) =>
+    cuotasCXC.some(
+      (c) =>
+        c.proyectoId === prj.id &&
+        c.estatus !== 'Cobrado' &&
+        (c.numeroCuota === 1 || c.totalCuotas === 1 || prj.modalidadPago === 'Al Contado')
+    )
+  ).length;
+  const hayCobrosPendientes = proyectosPorCobrarCount > 0;
 
   const handleSyncBCV = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -113,7 +126,7 @@ export const Header: React.FC<HeaderProps> = ({ sidebarOpen, onToggleSidebar, on
         </div>
       </div>
 
-      {/* Botón destacado en azul vibrante para Cobros Nuevos (Pulse Glow rápido) */}
+      {/* Botón de estado de cobros: Azul vibrante con pulso mientras haya cobros; Verde TCS bloqueado solo cuando no hay ninguno */}
       <div
         style={{
           display: 'flex',
@@ -123,59 +136,87 @@ export const Header: React.FC<HeaderProps> = ({ sidebarOpen, onToggleSidebar, on
           padding: '0 14px'
         }}
       >
-        {kpis.compromisosBloqueadosCount > 0 && (
-          <div
-            onClick={() => onNavigate?.('cxc')}
-            className="pulse-glow-candado"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                onNavigate?.('cxc');
-              }
-            }}
-            title="Cobros Nuevos pendientes: Haz clic para ir directamente al Control de Cuentas por Cobrar (CXC)"
-            style={{
-              background: 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 55%, #0284c7 100%)',
-              border: '2px solid #60a5fa',
-              borderRadius: '12px',
-              padding: '10px 22px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              cursor: 'pointer',
-              userSelect: 'none',
-              transition: 'filter 0.15s ease',
-              color: '#ffffff'
-            }}
-          >
-            <span
-              style={{
-                width: '11px',
-                height: '11px',
-                borderRadius: '50%',
-                backgroundColor: '#ffffff',
-                boxShadow: '0 0 8px rgba(255, 255, 255, 0.9)',
-                flexShrink: 0
-              }}
-            />
-            <div style={{ fontSize: '0.96rem', color: '#ffffff', whiteSpace: 'nowrap', letterSpacing: '0.01em' }}>
-              <strong style={{ fontWeight: 800 }}>Cobros Nuevos:</strong>{' '}
-              <span style={{ fontWeight: 600 }}>{kpis.compromisosBloqueadosCount} proyectos por cobrar</span>
-            </div>
-            <span
-              style={{
-                fontSize: '1.05rem',
-                fontWeight: 800,
-                color: '#e0f2fe',
-                lineHeight: 1,
-                marginLeft: '2px'
-              }}
-            >
-              →
-            </span>
-          </div>
-        )}
+        <button
+          type="button"
+          disabled={!hayCobrosPendientes}
+          onClick={() => {
+            if (hayCobrosPendientes) {
+              onNavigate?.('cxc');
+            }
+          }}
+          className={hayCobrosPendientes ? 'pulse-glow-candado' : undefined}
+          title={
+            hayCobrosPendientes
+              ? 'Cobros Nuevos pendientes: Haz clic para ir directamente al Control de Cuentas por Cobrar (CXC)'
+              : 'Todos los proyectos están al día: Ningún proyecto por cobrar'
+          }
+          style={{
+            background: hayCobrosPendientes
+              ? 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 55%, #0284c7 100%)'
+              : 'linear-gradient(135deg, #00b876 0%, #00cc84 100%)',
+            border: hayCobrosPendientes ? '2px solid #60a5fa' : '2px solid #34d399',
+            borderRadius: '12px',
+            padding: '10px 22px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            cursor: hayCobrosPendientes ? 'pointer' : 'not-allowed',
+            userSelect: 'none',
+            transition: 'background 0.25s ease, border-color 0.25s ease, filter 0.15s ease',
+            color: '#ffffff',
+            boxShadow: hayCobrosPendientes ? undefined : '0 2px 8px rgba(0, 184, 118, 0.28)'
+          }}
+        >
+          {hayCobrosPendientes ? (
+            <>
+              <span
+                style={{
+                  width: '11px',
+                  height: '11px',
+                  borderRadius: '50%',
+                  backgroundColor: '#ffffff',
+                  boxShadow: '0 0 8px rgba(255, 255, 255, 0.9)',
+                  flexShrink: 0
+                }}
+              />
+              <div style={{ fontSize: '0.96rem', color: '#ffffff', whiteSpace: 'nowrap', letterSpacing: '0.01em' }}>
+                <strong style={{ fontWeight: 800 }}>Cobros Nuevos:</strong>{' '}
+                <span style={{ fontWeight: 600 }}>
+                  {proyectosPorCobrarCount}{' '}
+                  {proyectosPorCobrarCount === 1 ? 'proyecto por cobrar' : 'proyectos por cobrar'}
+                </span>
+              </div>
+              <span
+                style={{
+                  fontSize: '1.05rem',
+                  fontWeight: 800,
+                  color: '#e0f2fe',
+                  lineHeight: 1,
+                  marginLeft: '2px'
+                }}
+              >
+                →
+              </span>
+            </>
+          ) : (
+            <>
+              <span
+                style={{
+                  fontSize: '1.05rem',
+                  fontWeight: 800,
+                  color: '#ffffff',
+                  lineHeight: 1,
+                  flexShrink: 0
+                }}
+              >
+                ✓
+              </span>
+              <div style={{ fontSize: '0.96rem', color: '#ffffff', whiteSpace: 'nowrap', letterSpacing: '0.01em', fontWeight: 800 }}>
+                Ningún proyecto por cobrar
+              </div>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Acciones del Header: Indicador de Tasa Oficial BCV conectado en vivo (solo lectura + sincronización oficial) */}
@@ -230,16 +271,32 @@ export const Header: React.FC<HeaderProps> = ({ sidebarOpen, onToggleSidebar, on
                 />
               )}
             </div>
-            <span
-              style={{
-                fontFamily: "'JetBrains Mono', monospace",
-                fontWeight: 700,
-                fontSize: '0.96rem',
-                color: '#0f172a'
-              }}
-            >
-              {formatearMonedaVE(tasaBCV, 'VES')} / $
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '2px' }}>
+              <span
+                style={{
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontWeight: 700,
+                  fontSize: '0.94rem',
+                  color: '#0f172a',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {formatearMonedaVE(tasaBCV, 'VES')} / $
+              </span>
+              <span style={{ color: '#cbd5e1', fontWeight: 700 }}>|</span>
+              <span
+                title="Tasa Oficial del Euro BCV (solo informativo en la barra superior)"
+                style={{
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontWeight: 700,
+                  fontSize: '0.94rem',
+                  color: '#0369a1',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {tasaEuroBCV !== null ? `${formatearMonedaVE(tasaEuroBCV, 'VES')} / €` : '— / €'}
+              </span>
+            </div>
           </div>
 
           {/* Botón para sincronizar en vivo con el BCV */}

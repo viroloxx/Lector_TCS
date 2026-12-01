@@ -202,6 +202,8 @@ export const INITIAL_CUOTAS_CXC: CuotaCXC[] = [
     fechaCobroEfectivo: '2026-10-28',
     bancoReceptor: 'Banco Mercantil - Cta Cte',
     referenciaCobro: 'REF-884120-BM',
+    tasaCambioAplicada: 912.50,
+    monedaTasaAplicada: 'USD',
     comentarios: 'Pago recibido por transferencia internacional'
   },
   {
@@ -246,6 +248,8 @@ export const INITIAL_CUOTAS_CXC: CuotaCXC[] = [
     fechaCobroEfectivo: '2026-11-15',
     bancoReceptor: 'Banco Nacional de Crédito (BNC)',
     referenciaCobro: 'TRANSF-BNC-772104',
+    tasaCambioAplicada: 924.80,
+    monedaTasaAplicada: 'USD',
     comentarios: 'Cobro verificado en cuenta BNC'
   },
   {
@@ -317,7 +321,9 @@ export const INITIAL_COMPROMISOS_CXP: CompromisoCXP[] = [
     fechaVencimientoCalculada: '2026-11-05',
     estatus: 'Pagado',
     fechaPagoEfectivo: '2026-11-04',
-    soporteComprobante: 'TRANSF-W-9921'
+    soporteComprobante: 'TRANSF-W-9921',
+    tasaCambioAplicada: 918.20,
+    monedaTasaAplicada: 'USD'
   },
   {
     id: 'cxp-02',

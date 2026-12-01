@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useData } from '../../context/DataContext';
 import { Card } from '../common/Card';
 import { Badge, BadgeVariant } from '../common/Badge';
@@ -13,13 +13,23 @@ import { EstatusCXC } from '../../types';
 // Opciones de paginación requeridas: 5, 15, 25, 50
 const OPCIONES_PAGINACION = [5, 15, 25, 50];
 
-export const CxcTable: React.FC = () => {
+interface CxcTableProps {
+  proyectoDestacadoId?: string;
+  onLimpiarDestacado?: () => void;
+}
+
+export const CxcTable: React.FC<CxcTableProps> = ({
+  proyectoDestacadoId,
+  onLimpiarDestacado
+}) => {
   const { cuotasCXC, proyectos, clientes, tasaBCV } = useData();
   const [filtroEstatus, setFiltroEstatus] = useState<string>('TODOS');
   const [itemsPorPagina, setItemsPorPagina] = useState<number>(5);
   const [paginaActual, setPaginaActual] = useState<number>(1);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
   const [mostrarMontosTabla, setMostrarMontosTabla] = useState<boolean>(false);
+  const [filaResaltadaId, setFilaResaltadaId] = useState<string | undefined>(undefined);
+  const filasRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
   const [modalCobroOpen, setModalCobroOpen] = useState<boolean>(false);
   const [cuotaParaCobroId, setCuotaParaCobroId] = useState<string | undefined>(undefined);
@@ -66,6 +76,41 @@ export const CxcTable: React.FC = () => {
   const indiceInicio = (paginaSegura - 1) * itemsPorPagina;
   const indiceFin = Math.min(indiceInicio + itemsPorPagina, totalItems);
   const proyectosPaginados = proyectosFiltrados.slice(indiceInicio, indiceFin);
+
+  // Si venimos desde un proyecto en mora (Flujo de Caja), ubicar su página, hacer scroll exacto y resaltar su fila
+  useEffect(() => {
+    if (!proyectoDestacadoId) return;
+
+    setFiltroEstatus('TODOS');
+
+    const proyectosConCuotas = proyectos.filter((prj) =>
+      cuotasCXC.some((c) => c.proyectoId === prj.id)
+    );
+    const idx = proyectosConCuotas.findIndex((p) => p.id === proyectoDestacadoId);
+    if (idx !== -1) {
+      const paginaDestino = Math.floor(idx / itemsPorPagina) + 1;
+      setPaginaActual(paginaDestino);
+    }
+
+    setFilaResaltadaId(proyectoDestacadoId);
+
+    const scrollTimer = setTimeout(() => {
+      const fila = filasRefs.current[proyectoDestacadoId];
+      if (fila) {
+        fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 120);
+
+    const clearTimer = setTimeout(() => {
+      setFilaResaltadaId(undefined);
+      onLimpiarDestacado?.();
+    }, 4500);
+
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+    };
+  }, [proyectoDestacadoId, proyectos, cuotasCXC, itemsPorPagina, onLimpiarDestacado]);
 
   const handleFiltroChange = (nuevoEstatus: string) => {
     setFiltroEstatus(nuevoEstatus);
@@ -278,15 +323,23 @@ export const CxcTable: React.FC = () => {
                   !mostrarMontosTabla
                 );
 
+                const esFilaResaltada = filaResaltadaId === proyecto.id;
+
                 return (
                   <tr
                     key={proyecto.id}
+                    ref={(el) => {
+                      filasRefs.current[proyecto.id] = el;
+                    }}
                     style={{
                       borderBottom: '1px solid #f1f5f9',
-                      backgroundColor:
-                        !proyectoCompletamentePagado && cuotaEnTurno.estatus === 'Vencido'
-                          ? '#fff5f5'
-                          : 'transparent'
+                      backgroundColor: esFilaResaltada
+                        ? '#fee2e2'
+                        : !proyectoCompletamentePagado && cuotaEnTurno.estatus === 'Vencido'
+                        ? '#fff5f5'
+                        : 'transparent',
+                      boxShadow: esFilaResaltada ? 'inset 5px 0 0 #dc2626' : undefined,
+                      transition: 'background-color 0.3s ease'
                     }}
                   >
                     {/* 1. Proyecto & Cliente (Tipografía un poco más grande) */}
@@ -421,20 +474,32 @@ export const CxcTable: React.FC = () => {
                             gap: '8px'
                           }}
                         >
-                          {/* Arriba: Botón Marcar Cobrado para la cuota actual en turno de esta fila */}
-                          <Button
-                            variant="success"
-                            size="sm"
-                            onClick={() => handleAbrirModalCobro(cuotaEnTurno.id)}
-                            title={
-                              esPagoAlContado
-                                ? 'Registrar Pago Único al Contado en esta fila'
-                                : `Registrar cobro de la Cuota #${cuotaEnTurno.numeroCuota} en esta fila`
-                            }
-                            style={{ width: '100%', maxWidth: '245px', fontSize: '0.92rem' }}
-                          >
-                            Marcar Cobrado
-                          </Button>
+                          {/* Arriba: Validación estricta — solo se permite cobrar 1ra cuota o Pago al Contado aquí */}
+                          {cuotaEnTurno.numeroCuota === 1 || esPagoAlContado ? (
+                            <Button
+                              variant="success"
+                              size="sm"
+                              onClick={() => handleAbrirModalCobro(cuotaEnTurno.id)}
+                              title={
+                                esPagoAlContado
+                                  ? 'Registrar Pago Único al Contado en esta fila'
+                                  : 'Registrar cobro de la 1ra cuota en esta fila'
+                              }
+                              style={{ width: '100%', maxWidth: '245px', fontSize: '0.92rem' }}
+                            >
+                              Marcar Cobrado
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={true}
+                              title="Solo la 1ra cuota o pagos al contado se cobran aquí; las cuotas posteriores se revisan por otro flujo"
+                              style={{ width: '100%', maxWidth: '245px', fontSize: '0.84rem' }}
+                            >
+                              Revisión por otro flujo (Cuota #{cuotaEnTurno.numeroCuota})
+                            </Button>
+                          )}
 
                           {/* Abajo: Resumen interactivo habilitado sin importar en qué parte del proyecto vaya */}
                           <div

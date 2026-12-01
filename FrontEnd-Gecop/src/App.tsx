@@ -18,6 +18,7 @@ export const AppContent: React.FC = () => {
   const { isAuthenticated, isTransitioning, transitionConfig } = useAuth();
   const [modalCobroOpen, setModalCobroOpen] = useState(false);
   const [modalPagoOpen, setModalPagoOpen] = useState(false);
+  const [proyectoDestacadoCxcId, setProyectoDestacadoCxcId] = useState<string | undefined>(undefined);
 
   return (
     <>
@@ -51,7 +52,12 @@ export const AppContent: React.FC = () => {
                     </div>
                   );
                 case 'cxc':
-                  return <CxcTable />;
+                  return (
+                    <CxcTable
+                      proyectoDestacadoId={proyectoDestacadoCxcId}
+                      onLimpiarDestacado={() => setProyectoDestacadoCxcId(undefined)}
+                    />
+                  );
                 case 'cxp':
                   return <CxpTable />;
                 case 'flujo_caja':
