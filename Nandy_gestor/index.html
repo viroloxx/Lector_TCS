@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lector de propuestas — Presupuestos Excel</title>
+  <link rel="stylesheet" href="styles.css?v=5">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-mark">LP</div>
+      <div>
+        <h1>Lector de propuestas</h1>
+        <p class="subtitle">Control y métricas de presupuestos Excel (pre-Odoo)</p>
+      </div>
+    </div>
+    <nav class="view-switch" role="tablist" aria-label="Vista principal">
+      <button type="button" class="view-tab active" data-view="list" role="tab" aria-selected="true">Presupuestos</button>
+      <button type="button" class="view-tab" data-view="metrics" role="tab" aria-selected="false">Métricas</button>
+    </nav>
+    <div class="topbar-actions">
+      <input type="file" id="file-input" accept=".xlsx,.xls,.xlsm,.xlsb,.csv" multiple hidden>
+      <input type="file" id="backup-input" accept=".json" hidden>
+      <button type="button" class="btn btn-primary" id="btn-upload">+ Cargar Excel</button>
+      <button type="button" class="btn btn-secondary" id="btn-sync-bcv" title="Actualizar tasas históricas del Banco Central de Venezuela">Sync BCV</button>
+      <button type="button" class="btn btn-secondary" id="btn-export-xlsx">Exportar Resumen</button>
+      <button type="button" class="btn btn-ghost" id="btn-backup-export" title="Descargar respaldo JSON">Respaldo</button>
+      <button type="button" class="btn btn-ghost" id="btn-backup-import" title="Restaurar respaldo JSON">Restaurar</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPIs -->
+    <section class="kpi-grid" aria-label="Resumen general">
+      <article class="kpi-card">
+        <span class="kpi-label">Total presupuestos</span>
+        <strong class="kpi-value" id="kpi-total-count">0</strong>
+        <span class="kpi-sub" id="kpi-total-amount">Bs. 0,00</span>
+      </article>
+      <article class="kpi-card kpi-approved">
+        <span class="kpi-label">Aprobados</span>
+        <strong class="kpi-value" id="kpi-approved-count">0</strong>
+        <span class="kpi-sub" id="kpi-approved-amount">Bs. 0,00</span>
+      </article>
+      <article class="kpi-card kpi-rejected">
+        <span class="kpi-label">Rechazados</span>
+        <strong class="kpi-value" id="kpi-rejected-count">0</strong>
+        <span class="kpi-sub" id="kpi-rejected-amount">Bs. 0,00</span>
+      </article>
+      <article class="kpi-card kpi-canceled">
+        <span class="kpi-label">Cancelados</span>
+        <strong class="kpi-value" id="kpi-canceled-count">0</strong>
+        <span class="kpi-sub" id="kpi-canceled-amount">Bs. 0,00</span>
+      </article>
+    </section>
+
+    <!-- VIEW 1: LIST -->
+    <div id="view-list" class="view-section">
+      <!-- Dropzone -->
+      <section class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Arrastra archivos Excel aquí o haz clic para seleccionarlos">
+        <div class="dropzone-content">
+          <span class="dropzone-icon" aria-hidden="true">&#128196;</span>
+          <div>
+            <strong>Arrastra archivos Excel aquí</strong> o <span class="link-like">haz clic para buscar</span>
+            <p class="muted">Soporta <code>.xlsx</code>, <code>.xls</code>, <code>.xlsm</code>, <code>.xlsb</code> y <code>.csv</code>. Lee el libro completo, usa el nombre del archivo como nombre del presupuesto y consulta la tasa BCV de la fecha.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Filters & Toolbar -->
+      <section class="toolbar" aria-label="Filtros">
+        <div class="search-box">
+          <input type="search" id="search-input" placeholder="Buscar por nombre, obra, contratante, código, vendedor o motivo...">
+        </div>
+        <div class="status-pills" role="group" aria-label="Filtrar por estado">
+          <button type="button" class="pill active" data-status="todos">Todos</button>
+          <button type="button" class="pill" data-status="aprobado">Aprobados</button>
+          <button type="button" class="pill" data-status="rechazado">Rechazados</button>
+          <button type="button" class="pill" data-status="cancelado">Cancelados</button>
+        </div>
+        <select id="seller-filter" aria-label="Filtrar por vendedor">
+          <option value="">Todos los vendedores</option>
+        </select>
+        <select id="sort-select" aria-label="Ordenar por">
+          <option value="added_desc">Agregados recientemente</option>
+          <option value="date_desc">Fecha (más reciente)</option>
+          <option value="date_asc">Fecha (más antigua)</option>
+          <option value="amount_desc">Monto (mayor a menor)</option>
+          <option value="amount_asc">Monto (menor a mayor)</option>
+          <option value="name_asc">Nombre (A-Z)</option>
+        </select>
+      </section>
+
+      <!-- Main Table -->
+      <section class="table-card">
+        <div class="table-wrap">
+          <table class="budget-table">
+            <thead>
+              <tr>
+                <th>Código / ID</th>
+                <th>Nombre del Presupuesto</th>
+                <th>Contratante</th>
+                <th>Fecha</th>
+                <th class="num">Tasa BCV</th>
+                <th>Estado</th>
+                <th class="num">Monto</th>
+                <th>Vendedor</th>
+                <th class="num">Partidas</th>
+                <th class="actions-col">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="budget-tbody">
+              <tr class="empty-row">
+                <td colspan="10">No hay presupuestos cargados aún. Sube uno o varios archivos Excel para comenzar.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <footer class="table-footer">
+          <span id="table-count" class="muted">0 registros</span>
+          <div class="footer-badges">
+            <span id="bcv-status-badge" class="bcv-badge">BCV: cargando...</span>
+            <span id="template-badge" class="template-badge hidden"></span>
+          </div>
+        </footer>
+      </section>
+    </div>
+
+    <!-- VIEW 2: METRICS -->
+    <div id="view-metrics" class="view-section hidden">
+      <section class="metrics-grid">
+        <article class="metric-card metric-card-full">
+          <div class="metric-card-header">
+            <h3>Distribución por Estado</h3>
+            <span class="muted" id="metrics-approval-rate">Tasa de aprobación: 0%</span>
+          </div>
+          <div class="stacked-bar" id="status-bar" aria-label="Proporción de estados"></div>
+          <div class="bar-legend" id="status-legend"></div>
+        </article>
+
+        <article class="metric-card">
+          <div class="metric-card-header">
+            <h3>Resumen por Vendedor</h3>
+            <span class="muted" id="metrics-seller-count">0 vendedores</span>
+          </div>
+          <div class="table-wrap">
+            <table class="mini-table">
+              <thead>
+                <tr>
+                  <th>Vendedor</th>
+                  <th class="num">Total</th>
+                  <th class="num">Aprob.</th>
+                  <th class="num">Rech.</th>
+                  <th class="num">Canc.</th>
+                  <th class="num">% Aprob.</th>
+                  <th class="num">Monto Total</th>
+                </tr>
+              </thead>
+              <tbody id="metrics-seller-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="metric-card">
+          <div class="metric-card-header">
+            <h3>Resumen por Contratante / Cliente</h3>
+            <span class="muted" id="metrics-client-count">0 contratantes</span>
+          </div>
+          <div class="table-wrap">
+            <table class="mini-table">
+              <thead>
+                <tr>
+                  <th>Contratante</th>
+                  <th class="num">Presupuestos</th>
+                  <th class="num">Aprob.</th>
+                  <th class="num">Partidas</th>
+                  <th class="num">Monto Total</th>
+                </tr>
+              </thead>
+              <tbody id="metrics-client-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <!-- Detail Modal -->
+  <div class="modal-backdrop hidden" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal">
+      <header class="modal-header">
+        <div class="modal-title-block">
+          <h2 id="modal-title">Presupuesto</h2>
+          <p class="muted" id="modal-subtitle"></p>
+        </div>
+        <div class="modal-header-right">
+          <span class="status-badge" id="modal-status-badge">Cancelado</span>
+          <button type="button" class="icon-btn" id="modal-close" aria-label="Cerrar">&times;</button>
+        </div>
+      </header>
+
+      <nav class="modal-tabs" role="tablist">
+        <button type="button" class="tab-btn active" role="tab" id="tab-btn-summary" data-tab="summary" aria-selected="true">
+          Resumen y Mapeo
+        </button>
+        <button type="button" class="tab-btn" role="tab" id="tab-btn-excel" data-tab="excel" aria-selected="false">
+          Vista del Excel
+        </button>
+      </nav>
+
+      <!-- Tab 1: Summary & Mapping -->
+      <div class="tab-panel" id="tab-summary">
+        <div class="excel-summary-strip" id="modal-excel-metrics"></div>
+        <div class="integrity-banner hidden" id="modal-integrity-banner"></div>
+
+        <form id="budget-form" class="form-grid">
+          <div class="field">
+            <label for="f-codigo">Código / ID <span class="cell-tag" id="cell-codigo"></span></label>
+            <div class="field-input-row">
+              <input type="text" id="f-codigo" name="codigo" placeholder="Ej. PRES-2026-001">
+              <button type="button" class="btn-pick" data-pick="codigo" title="Elegir desde una celda del Excel">Elegir celda</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-fecha">Fecha <span class="cell-tag" id="cell-fecha"></span></label>
+            <div class="field-input-row">
+              <input type="date" id="f-fecha" name="fecha">
+              <button type="button" class="btn-pick" data-pick="fecha" title="Elegir desde una celda del Excel">Elegir celda</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-nombre">Nombre del Presupuesto (archivo)</label>
+            <div class="field-input-row">
+              <input type="text" id="f-nombre" name="nombre" placeholder="Nombre del presupuesto">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-obra">Obra (detectada en Excel) <span class="cell-tag" id="cell-obra"></span></label>
+            <div class="field-input-row">
+              <input type="text" id="f-obra" name="obra" placeholder="Descripción de la obra">
+              <button type="button" class="btn-pick" data-pick="obra" title="Elegir desde una celda del Excel">Elegir celda</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-cliente">Contratante / Cliente <span class="cell-tag" id="cell-cliente"></span></label>
+            <div class="field-input-row">
+              <input type="text" id="f-cliente" name="cliente" placeholder="Ente o cliente contratante">
+              <button type="button" class="btn-pick" data-pick="cliente" title="Elegir desde una celda del Excel">Elegir celda</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-ubicacion">Ubicación <span class="cell-tag" id="cell-ubicacion"></span></label>
+            <div class="field-input-row">
+              <input type="text" id="f-ubicacion" name="ubicacion" placeholder="Ubicación de la obra">
+              <button type="button" class="btn-pick" data-pick="ubicacion" title="Elegir desde una celda del Excel">Elegir celda</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-estado">Estado <span class="cell-tag" id="cell-estado"></span></label>
+            <div class="field-input-row">
+              <select id="f-estado" name="estado">
+                <option value="aprobado">Aprobado</option>
+                <option value="rechazado">Rechazado</option>
+                <option value="cancelado">Cancelado</option>
+              </select>
+              <button type="button" class="btn-pick" data-pick="estado" title="Elegir desde una celda del Excel">Elegir celda</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-vendedor">Vendedor <span class="cell-tag" id="cell-vendedor"></span></label>
+            <div class="field-input-row">
+              <input type="text" id="f-vendedor" name="vendedor" placeholder="Nombre del vendedor">
+              <button type="button" class="btn-pick" data-pick="vendedor" title="Elegir desde una celda del Excel">Elegir celda</button>
+            </div>
+          </div>
+
+          <div class="field field-full motivo-field" id="motivo-wrapper">
+            <label for="f-motivo">Motivo de rechazo / cancelación <span class="required-tag" id="motivo-tag">Recomendado</span></label>
+            <textarea id="f-motivo" name="motivo" rows="2" placeholder="Explica por qué el proyecto fue rechazado o cancelado..."></textarea>
+          </div>
+
+          <div class="field">
+            <label for="f-monto">Monto Total <span class="cell-tag" id="cell-monto"></span></label>
+            <div class="field-input-row">
+              <select id="f-moneda" name="moneda" class="currency-select" aria-label="Moneda">
+                <option value="Bs.">Bs.</option>
+                <option value="USD">USD</option>
+              </select>
+              <input type="number" step="0.01" id="f-monto" name="monto" placeholder="0.00">
+              <button type="button" class="btn-pick" data-pick="monto" title="Elegir desde una celda del Excel">Elegir celda</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-bcv">Tasa BCV del día (Bs./USD) <span class="cell-tag" id="bcv-date-tag"></span></label>
+            <div class="field-input-row">
+              <input type="number" step="0.0001" id="f-bcv" name="tasaBcv" placeholder="Automática según fecha">
+              <button type="button" class="btn-pick" id="btn-fetch-bcv-one" title="Consultar tasa BCV para la fecha del presupuesto">Buscar BCV</button>
+            </div>
+          </div>
+
+          <div class="field field-full">
+            <label>Desglose y equivalencia</label>
+            <div class="readonly-breakdown" id="f-breakdown">Subtotal: — · IVA: — · Equiv. USD: —</div>
+          </div>
+
+          <div class="field field-full hidden" id="partidas-section">
+            <label>Datos del Presupuesto (<span id="partidas-count-label">0</span> partidas)</label>
+            <div class="partidas-table-wrap">
+              <table class="mini-table">
+                <thead>
+                  <tr>
+                    <th>Part.</th>
+                    <th>Código</th>
+                    <th>Descripción</th>
+                    <th>Und.</th>
+                    <th class="num">Cant.</th>
+                    <th class="num">P.U.</th>
+                    <th class="num">Total</th>
+                  </tr>
+                </thead>
+                <tbody id="partidas-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="field field-full">
+            <label for="f-notas">Notas / Observaciones adicionales</label>
+            <textarea id="f-notas" name="notas" rows="2" placeholder="Referencia de Odoo, observaciones adicionales..."></textarea>
+          </div>
+
+          <div class="form-actions field-full">
+            <div class="form-actions-left">
+              <button type="button" class="btn btn-secondary" id="btn-save-template" title="Usar las celdas mapeadas de este archivo como plantilla para futuros Excel">
+                Guardar celdas como plantilla
+              </button>
+              <button type="button" class="btn btn-ghost" id="btn-redetect">Re-detectar</button>
+            </div>
+            <div class="form-actions-right">
+              <button type="button" class="btn btn-danger-ghost" id="btn-delete-record">Eliminar</button>
+              <button type="submit" class="btn btn-primary">Guardar cambios</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- Tab 2: Excel Preview -->
+      <div class="tab-panel hidden" id="tab-excel">
+        <div class="picker-banner hidden" id="picker-banner">
+          <span>Haz clic en una celda para asignar: <strong id="picker-field-name"></strong></span>
+          <button type="button" class="btn btn-ghost btn-sm" id="picker-cancel">Cancelar</button>
+        </div>
+
+        <div class="excel-toolbar">
+          <div class="sheet-tabs" id="sheet-tabs"></div>
+          <div class="excel-toolbar-right">
+            <input type="search" id="excel-search" placeholder="Buscar en hoja...">
+            <span class="cell-readout" id="cell-readout">Celda: —</span>
+          </div>
+        </div>
+
+        <div class="excel-pager hidden" id="excel-pager">
+          <button type="button" class="btn btn-secondary btn-sm" id="excel-prev-page">Anterior</button>
+          <span class="muted" id="excel-page-info"></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="excel-next-page">Siguiente</button>
+        </div>
+
+        <div class="excel-grid-wrap" id="excel-grid-wrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/xlsx.full.min.js?v=5"></script>
+  <script src="app.js?v=5"></script>
+</body>
+</html>
