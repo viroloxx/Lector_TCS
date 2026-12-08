@@ -88,6 +88,11 @@ Sistema web local sin servidor para gestionar, revisar y organizar presupuestos 
   - `app.js` e `index.html` (`?v=6`): autodetección de backend vía `/api/health`, CRUD contra `/api/budgets`, carga diferida de hojas vía `/api/budgets/:id/sheets`, indicador de estado `MongoDB: lector_propuestas` en el pie de tabla, y respaldo automático en IndexedDB si se abre sin `server.js`.
 - **Verificación:** `node test_parser.js` y prueba de integración real contra MongoDB local (`health`, `PUT`, `GET`, `GET sheets`, `DELETE`).
 
+### Prompt 9 — Integración del logo de la empresa
+- **Fecha:** 2026-12-08
+- **Solicitud:** Agregar el logo de la empresa a la interfaz.
+- **Implementado:** Guardado en `assets/logo.png` (198×65 px; las dos imágenes subidas eran idénticas). Agregado en el encabezado de `index.html` dentro de un contenedor oscuro (`.brand-logo-wrap` en `styles.css`) para dar contraste al texto blanco del logo, más favicon en la pestaña del navegador (`?v=7`).
+
 ---
 
 ## 4. Plantilla para próximos prompts
